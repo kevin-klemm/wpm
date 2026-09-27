@@ -1,0 +1,544 @@
+/* Theme tokens. Dark is the default; light follows the system setting. */
+:root {
+  color-scheme: dark;
+  --bg: #1c1b19;
+  --panel: #252420;
+  --text: #ece8de;
+  --sub: #7d786d;
+  --muted: #5b574f;
+  --accent: #e0a82e;
+  --error: #e66767;
+  --error-extra: #a04848;
+  --grid: #2e2d29;
+  --axis: #3d3b36;
+
+  /* Chart series, validated as a pair against --bg for contrast and CVD. */
+  --series-wpm: #c98500;
+  --series-raw: #3987e5;
+  --status-error: #d03b3b;
+
+  --font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
+  --text-size: 1.6rem;
+  --line-height: 2.6rem;
+  --visible-lines: 3;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --bg: #f6f5f2;
+    --panel: #ebe9e3;
+    --text: #1f1e1b;
+    --sub: #8f8b82;
+    --muted: #aaa69c;
+    --accent: #a86f00;
+    --error: #d03b3b;
+    --error-extra: #8e2a2a;
+    --grid: #e3e1da;
+    --axis: #c8c5bc;
+    --series-wpm: #a86f00;
+    --series-raw: #2a78d6;
+    --status-error: #d03b3b;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--sub);
+  font-family: var(--font-mono);
+}
+
+.shell {
+  max-width: 1000px;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 2rem 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3rem;
+}
+
+main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-bottom: 12vh;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+kbd {
+  font-family: inherit;
+  font-size: 0.85em;
+  padding: 0.05em 0.4em;
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--text);
+}
+
+/* Header and settings */
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem 2rem;
+  transition: opacity 0.25s;
+}
+
+.logo {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: -0.02em;
+}
+
+.logo span {
+  color: var(--accent);
+}
+
+.settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+.settings-group {
+  display: flex;
+  flex-wrap: wrap;
+  padding-right: 0.5rem;
+}
+
+.settings-group + .settings-group {
+  border-left: 2px solid var(--bg);
+  padding-left: 0.5rem;
+}
+
+.toggle,
+.action {
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--sub);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  padding: 0.35rem 0.5rem;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.toggle:hover,
+.action:hover {
+  color: var(--text);
+}
+
+.toggle.active {
+  color: var(--accent);
+}
+
+.toggle:focus-visible,
+.action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* While typing, everything but the text recedes. */
+body.typing .top,
+body.typing .hint {
+  opacity: 0;
+  pointer-events: none;
+}
+
+body.typing {
+  cursor: none;
+}
+
+/* Test */
+
+.status-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  min-height: 2rem;
+  font-size: 1.5rem;
+  color: var(--accent);
+}
+
+.live-wpm {
+  font-size: 1rem;
+  color: var(--sub);
+}
+
+.progress {
+  height: 2px;
+  margin: 0.4rem 0 1rem;
+  background: var(--panel);
+  border-radius: 1px;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  width: 0;
+  background: var(--accent);
+  transition: width 0.1s linear;
+}
+
+.words-viewport {
+  position: relative;
+  height: calc(var(--line-height) * var(--visible-lines));
+  overflow: hidden;
+  font-size: var(--text-size);
+  user-select: none;
+}
+
+.words {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.6em;
+}
+
+.word {
+  height: var(--line-height);
+  line-height: var(--line-height);
+  border-bottom: 2px solid transparent;
+  white-space: pre;
+}
+
+.word.error {
+  border-bottom-color: var(--error);
+}
+
+.letter.correct {
+  color: var(--text);
+}
+
+.letter.incorrect {
+  color: var(--error);
+}
+
+.letter.extra {
+  color: var(--error-extra);
+}
+
+.caret {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 2px;
+  height: calc(var(--text-size) * 1.2);
+  margin-top: calc((var(--line-height) - var(--text-size) * 1.2) / 2);
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--accent);
+  transition: transform 0.08s ease-out;
+}
+
+.caret.idle {
+  animation: blink 1s step-end infinite;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .caret {
+    transition: none;
+  }
+  .caret.idle {
+    animation: none;
+  }
+}
+
+.hint {
+  margin-top: 2rem;
+  font-size: 0.8rem;
+  text-align: center;
+  color: var(--muted);
+  transition: opacity 0.25s;
+}
+
+/* Result */
+
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.result-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1.5rem 3rem;
+}
+
+.headline {
+  display: flex;
+  gap: 2.5rem;
+}
+
+.details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 2rem;
+}
+
+.stat-label {
+  font-size: 0.85rem;
+  color: var(--sub);
+}
+
+.stat-value {
+  font-size: 1.4rem;
+  color: var(--text);
+}
+
+.stat.hero .stat-label {
+  font-size: 1.2rem;
+}
+
+.stat.hero .stat-value {
+  font-size: 4rem;
+  line-height: 1;
+  color: var(--accent);
+}
+
+.stat.hero.secondary .stat-value {
+  color: var(--text);
+}
+
+.pb {
+  width: 100%;
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--sub);
+}
+
+.pb.new {
+  color: var(--text);
+}
+
+.pb-icon {
+  color: var(--accent);
+  margin-right: 0.4em;
+}
+
+.quote-source {
+  width: 100%;
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--sub);
+}
+
+.result-actions {
+  display: flex;
+  justify-content: center;
+  gap: 1rem;
+}
+
+.action {
+  font-size: 0.95rem;
+  padding: 0.5rem 1rem;
+  background: var(--panel);
+}
+
+/* Chart */
+
+.chart-legend {
+  display: flex;
+  gap: 1.25rem;
+  font-size: 0.8rem;
+  color: var(--sub);
+  margin-bottom: 0.5rem;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.key.line-key {
+  display: inline-block;
+  width: 14px;
+  height: 2px;
+  border-radius: 1px;
+}
+
+.key.wpm {
+  background: var(--series-wpm);
+}
+
+.key.raw {
+  background: var(--series-raw);
+}
+
+.key.error-key {
+  color: var(--status-error);
+  font-weight: 700;
+}
+
+.chart-frame {
+  position: relative;
+}
+
+.chart {
+  display: block;
+  max-width: 100%;
+  overflow: visible;
+}
+
+.chart .grid {
+  stroke: var(--grid);
+  stroke-width: 1;
+}
+
+.chart .baseline {
+  stroke: var(--axis);
+  stroke-width: 1;
+}
+
+.chart .axis-label,
+.chart .end-label {
+  fill: var(--sub);
+  font-size: 11px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.chart .line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.chart .line.wpm {
+  stroke: var(--series-wpm);
+}
+
+.chart .line.raw {
+  stroke: var(--series-raw);
+}
+
+.chart .dot {
+  stroke: var(--bg);
+  stroke-width: 2;
+}
+
+.chart .dot.wpm {
+  fill: var(--series-wpm);
+}
+
+.chart .dot.raw {
+  fill: var(--series-raw);
+}
+
+.chart .error-mark {
+  fill: var(--status-error);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.chart .crosshair {
+  stroke: var(--sub);
+  stroke-width: 1;
+}
+
+.chart .hit-area {
+  fill: transparent;
+  cursor: crosshair;
+}
+
+.chart-tooltip {
+  position: absolute;
+  top: 0;
+  min-width: 8rem;
+  padding: 0.5rem 0.65rem;
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 0.8rem;
+  pointer-events: none;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+}
+
+.tooltip-title {
+  color: var(--sub);
+  margin-bottom: 0.25rem;
+}
+
+.tooltip-row {
+  display: grid;
+  grid-template-columns: 14px 1fr auto;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.tooltip-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-table {
+  margin-top: 0.75rem;
+  font-size: 0.8rem;
+}
+
+.chart-table summary {
+  cursor: pointer;
+  color: var(--sub);
+}
+
+.chart-table table {
+  margin-top: 0.5rem;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-table th,
+.chart-table td {
+  padding: 0.2rem 1rem 0.2rem 0;
+  text-align: right;
+  color: var(--text);
+}
+
+.chart-table th {
+  color: var(--sub);
+  font-weight: 400;
+}
+
+@media (max-width: 640px) {
+  :root {
+    --text-size: 1.25rem;
+    --line-height: 2.1rem;
+  }
+  .stat.hero .stat-value {
+    font-size: 3rem;
+  }
+  /* Groups wrap onto their own rows here, so the separators would dangle. */
+  .settings-group + .settings-group {
+    border-left: 0;
+    padding-left: 0;
+  }
+}
