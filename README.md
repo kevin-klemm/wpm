@@ -1,58 +1,73 @@
-# webtype
+# wpm
 
-A minimal typing test for the browser, in the spirit of
-[monkeytype](https://monkeytype.com). It is the web sibling of `termtype` and
-scores tests by the same rules, so the two report the same numbers for the
-same typing.
+[![CI](https://github.com/kevin-klemm/wpm/actions/workflows/ci.yml/badge.svg)](https://github.com/kevin-klemm/wpm/actions/workflows/ci.yml)
+[![Rust](https://img.shields.io/badge/Rust-2024-orange)](https://www.rust-lang.org)
+[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+A minimal typing test for the terminal, in the spirit of
+[monkeytype](https://monkeytype.com). Formerly `webtype`, a browser app; this
+is a Rust port of the same engine. It scores by the same rules, so the numbers
+match.
 
 - **Modes:** time (15/30/60/120 s), words (10/25/50/100), quote
   (short/medium/long/all) and zen (untimed free typing).
 - **Modifiers:** punctuation, numbers, and a 200- or 1000-word English list.
-- **Live feedback:** per-letter colouring, underlined mistakes, a smooth caret,
-  countdown or word counter, and running speed.
-- **Results:** wpm, accuracy, raw wpm, consistency, a character breakdown and a
-  per-second speed chart, plus a personal best for each configuration.
-- Static site, no backend, no tracking. Settings and personal bests stay in
-  the browser's `localStorage`.
+- **Live feedback:** per-letter colouring, underlined mistakes, the terminal
+  cursor as the caret, a countdown or word counter, and running speed.
+- **Results:** wpm, accuracy, raw wpm, consistency, a character breakdown and
+  a per-second speed chart, plus a personal best for each configuration.
+- One static binary with the word lists and quotes compiled in. No network,
+  no telemetry.
 
-## Getting started
+## Install
 
-Requires Node 22 or later (`.nvmrc` pins 24).
+Requires the Rust toolchain ([rustup](https://rustup.rs)), 1.88 or later.
 
-```bash
-npm install
-npm run dev        # http://localhost:5173
+```sh
+cargo install --path .       # install `wpm` onto your PATH
+cargo run --release          # or run in place
 ```
 
-| Script                  | Does                                              |
-| ----------------------- | ------------------------------------------------- |
-| `npm run dev`           | Vite dev server with hot reload                   |
-| `npm run build`         | Type-check, then build the static site to `dist/` |
-| `npm run preview`       | Serve the production build                        |
-| `npm test`              | Unit tests (Vitest + jsdom)                       |
-| `npm run test:coverage` | Unit tests with a coverage report and thresholds  |
-| `npm run test:e2e`      | Browser tests (Playwright, builds the site first) |
-| `npm run lint`          | ESLint with the strict type-checked rule set      |
-| `npm run format`        | Prettier                                          |
-| `npm run check`         | Format check, lint, typecheck and coverage, as CI |
+Prebuilt binaries for Linux (x86_64) and macOS (arm64) are attached to each
+[GitHub release](https://github.com/kevin-klemm/wpm/releases).
 
-Before the first `test:e2e`, run `npx playwright install chromium`.
+## Usage
+
+```sh
+wpm                  # the last configuration you used (default: time 30)
+wpm -t 60            # 60-second test
+wpm -w 50 -p         # 50 words with punctuation
+wpm -q long          # a long quote (-q alone picks any length)
+wpm -z               # zen: free typing, Esc to finish
+wpm -l english1k -n  # 1000-word list, with numbers
+wpm --stats          # print personal bests and exit
+```
+
+Options set up the first test; the keys below change settings from there.
+Settings and personal bests are saved in `$XDG_CONFIG_HOME/wpm` (normally
+`~/.config/wpm`).
 
 ## Keys
 
-| Key                              | Does                                    |
-| -------------------------------- | --------------------------------------- |
-| any character                    | starts the test                         |
-| `space`                          | next word                               |
-| `backspace`                      | delete a character                      |
-| `ctrl`/`alt`/`cmd` + `backspace` | delete a word                           |
-| `tab`                            | new test (also from the results screen) |
-| `esc`                            | end a zen session; otherwise a new test |
+| Key                                | Does                                  |
+| ---------------------------------- | ------------------------------------- |
+| any character                      | starts the test                       |
+| `space`                            | next word                             |
+| `backspace`                        | delete a character                    |
+| `ctrl`/`alt` + `backspace`, `^w`   | delete a word                         |
+| `tab`                              | new test (also from the results)      |
+| `esc`                              | finish a zen session; otherwise a new test |
+| `←` `→`                            | change mode                           |
+| `↑` `↓`                            | change duration / word count / quote length |
+| `^p` `^n` `^l`                     | toggle punctuation, numbers, word list |
+| `^c` / `^q`                        | quit                                  |
 
-You can only backspace into a previous word if it contains a mistake, as in
-most typing tests. The controls fade while you type; moving the mouse brings
-them back. Input comes from a physical keyboard: on-screen mobile keyboards
-are not supported.
+On the results screen: `enter` for the next test, `r` to repeat the same
+text, `q` or `esc` to quit.
+
+Settings only change between tests, so a stray arrow key can't throw a test
+away. You can only backspace into a previous word if it contains a mistake,
+as in most typing tests. The controls hide while you type.
 
 ## How the numbers are worked out
 
@@ -70,24 +85,30 @@ are not supported.
 A timed test's duration is capped at its limit, however late the final frame
 arrives. Tests under one second, and zen sessions, don't count towards
 personal bests. Personal bests are kept per configuration label, such as
-`time 30` or `words 50 punctuation`.
+`time 30` or `words 50 punctuation`. Live speed appears after the first
+second, when it starts to mean something.
 
 ## Architecture
 
 ```
 src/
-  core/            pure logic, no DOM: everything that decides a score
-    typingTest.ts  the state machine: keystrokes in, typed text and stats out
-    rules.ts       what makes each mode different, expressed as data
-    scoring.ts     pure functions: credited characters, breakdown, wpm, consistency
-    sampler.ts     per-second speed samples for the chart and consistency
-    factory.ts     builds a test (rules + text source) from settings
-    settings.ts    settings type, defaults, validation and labels
-    text/          word generation, punctuation/numbers, quotes, text sources
-  storage/         KeyValueStore abstraction, settings and personal bests
-  ui/              DOM views and the App controller that wires them together
-  content.ts       the bundled word lists and quotes
-  main.ts          composition root: the only place concrete pieces meet
+  core/              pure logic, no terminal or filesystem: everything that decides a score
+    typing_test.rs   the state machine: keystrokes in, typed text and stats out
+    rules.rs         what makes each mode different, expressed as data
+    scoring.rs       pure functions: credited characters, breakdown, wpm, consistency
+    sampler.rs       per-second speed samples for the chart and consistency
+    factory.rs       builds a test (rules + text source) from settings
+    settings.rs      settings type, defaults, validation, labels and setting changes
+    text/            word generation, punctuation/numbers, quotes, text sources
+    clock.rs         Clock trait: system and manual clocks
+    random.rs        Random trait: mulberry32, identical to webtype's seeded generator
+  storage/           KeyValueStore (file and memory), settings and personal bests
+  app.rs             session controller: commands in, test state and results out
+  input.rs           key presses to commands
+  ui/                ratatui views: words, status, settings bar, results and chart
+  content.rs         the bundled word lists and quotes (from data/)
+  cli.rs             command-line options
+  main.rs            composition root: the only place concrete pieces meet
 ```
 
 The engine never branches on a mode's name. Modes differ only by their
@@ -95,42 +116,50 @@ The engine never branches on a mode's name. Modes differ only by their
 their `TextSource` (endless random words, a fixed number, a quote, nothing).
 Adding a mode means adding rules and a source, not editing the engine.
 
-Everything with a side effect sits behind an interface and is injected: the
-`Clock`, the `Random` generator, the `KeyValueStore`, the `ContentProvider` and
-the `Ticker` that drives the frame loop. That keeps the engine and the
-controller testable with a manual clock, and `main.ts` is the only file that
-touches `window`.
+Everything with a side effect sits behind a trait and is injected: the
+`Clock`, the `Random` generator, the `KeyValueStore` and the
+`ContentProvider`. The `App` controller does no terminal I/O, so a whole
+session can be driven from tests with a manual clock, and `main.rs` is the
+only file that touches the real terminal, clock and filesystem.
 
-Each view owns one piece of the page. `WordsView` keeps only a window of words
-in the DOM, updates a word only when its typed text changes, and drops the top
-line when the caret reaches the third, so the active line stays put.
+The words view lays out a window of words and drops the top line when the
+caret reaches the third, so the active line stays put.
 
-## Testing
+## Development
 
-- **Unit tests** (`tests/`) cover the engine, scoring, text generation,
-  storage and every view, including the controller end to end on jsdom with a
-  manual clock and ticker. Coverage thresholds are enforced in
-  `vite.config.ts`.
-- **End-to-end tests** (`e2e/`) run the production build in Chromium. They
-  check what jsdom can't: real layout and line scrolling, a timed test
-  expiring under Playwright's fake clock, and settings surviving a reload.
+```sh
+cargo test                                 # unit and integration tests
+cargo fmt --all --check                    # formatting
+cargo clippy --all-targets -- -D warnings  # lints
+```
 
-## CI and deployment
+- **Unit tests** sit beside the code they cover: the engine, scoring, text
+  generation, storage, key mapping and every view (rendered into a ratatui
+  test buffer).
+- **Integration tests** (`tests/app.rs`) drive whole sessions through the
+  controller and the UI with a manual clock and an in-memory store.
 
-`.github/workflows/ci.yml` runs on every push and pull request:
+## CI and releases
 
-1. **check**: format, lint, typecheck, unit tests with coverage
-2. **e2e**: Playwright against the production build
-3. **build**: builds `dist/` and uploads it as the Pages artifact
-4. **deploy**: on pushes to `main` only, once the other three pass, publishes
-   to GitHub Pages
+- `.github/workflows/ci.yml` runs on every push and pull request: formatting
+  and clippy, build and tests on Linux and macOS, and a check against the
+  minimum supported Rust version in `Cargo.toml`.
+- `.github/workflows/release.yml` runs on a `v*` tag: it tests, builds
+  release binaries for Linux x86_64 and macOS arm64, and publishes them as
+  `.tar.gz` archives with SHA-256 checksums on a GitHub release.
 
-To turn deployment on, set **Settings → Pages → Build and deployment → Source**
-to **GitHub Actions** in the repository. The build uses relative asset paths,
-so it works at any sub-path. Dependabot keeps npm packages and actions current.
+```sh
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+Dependabot keeps the crates and actions current.
 
 ## Content
 
-The word lists are plain English frequency data, and the quotes are original
-text, both shared with termtype. To use your own quotes, replace
-`src/data/quotes.json` (an array of `{ "text", "source" }`).
+The word lists are plain English frequency data, and the quotes are
+original text. To use your own quotes, replace `data/quotes.json` (an array
+of `{ "text", "source" }`) and rebuild.
+
+## License
+
+[MIT](LICENSE) © 2026 Kevin Klemm
