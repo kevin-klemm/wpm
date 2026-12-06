@@ -10,8 +10,8 @@ use ratatui::widgets::{Axis, Chart, Dataset, GraphType, LegendPosition, Paragrap
 use super::format::{seconds, whole};
 use super::theme;
 use crate::app::ResultModel;
+use crate::core::bests::PersonalBestOutcome;
 use crate::core::sampler::SpeedSample;
-use crate::storage::personal_bests::PersonalBestOutcome;
 
 /// Draws a [`ResultModel`].
 pub struct ResultView<'a> {
@@ -216,10 +216,10 @@ fn render_chart(samples: &[SpeedSample], area: Rect, buf: &mut Buffer) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::bests::PersonalBest;
     use crate::core::scoring::CharBreakdown;
     use crate::core::text::quotes::Quote;
     use crate::core::typing_test::TestStats;
-    use crate::storage::personal_bests::PersonalBest;
 
     fn text(line: &Line) -> String {
         line.spans.iter().map(|s| s.content.as_ref()).collect()

@@ -3,6 +3,7 @@
 use std::rc::Rc;
 
 use super::clock::Clock;
+use super::ports::TestProvider;
 use super::random::{Random, fork};
 use super::rules::ModeRules;
 use super::settings::{Language, Mode, TestSettings};
@@ -45,43 +46,6 @@ impl TestFactory {
         }
     }
 
-    /// A new test with freshly generated text.
-    pub fn create(&mut self, settings: TestSettings) -> PreparedTest {
-        if settings.mode == Mode::Quote {
-            let quote = pick_quote(
-                self.content.quotes(),
-                settings.quote_length,
-                self.rng.as_mut(),
-            )
-            .cloned();
-            let source: Box<dyn TextSource> = match &quote {
-                Some(q) => Box::new(QuoteSource::new(q.clone())),
-                None => Box::new(EmptySource),
-            };
-            return self.build(settings, source, quote);
-        }
-        let source = self.word_source(&settings);
-        self.build(settings, source, None)
-    }
-
-    /// A new test over exactly the same text as `previous`. A timed test
-    /// that runs past the replayed words carries on with fresh ones.
-    pub fn repeat(&mut self, previous: &PreparedTest) -> PreparedTest {
-        let settings = previous.settings;
-        let continuation: Box<dyn TextSource> = if settings.mode == Mode::Time {
-            self.word_source(&settings)
-        } else {
-            Box::new(EmptySource)
-        };
-        let targets = if previous.test.is_freeform() {
-            Vec::new()
-        } else {
-            previous.test.targets()
-        };
-        let source = Box::new(ReplaySource::new(targets, continuation));
-        self.build(settings, source, previous.quote.clone())
-    }
-
     fn word_source(&mut self, settings: &TestSettings) -> Box<dyn TextSource> {
         let total = match settings.mode {
             Mode::Time => None,
@@ -112,6 +76,44 @@ impl TestFactory {
             test: TypingTest::new(rules, source, Rc::clone(&self.clock)),
             quote,
         }
+    }
+}
+
+impl TestProvider for TestFactory {
+    fn create(&mut self, settings: TestSettings) -> PreparedTest {
+        if settings.mode == Mode::Quote {
+            let quote = pick_quote(
+                self.content.quotes(),
+                settings.quote_length,
+                self.rng.as_mut(),
+            )
+            .cloned();
+            let source: Box<dyn TextSource> = match &quote {
+                Some(q) => Box::new(QuoteSource::new(q.clone())),
+                None => Box::new(EmptySource),
+            };
+            return self.build(settings, source, quote);
+        }
+        let source = self.word_source(&settings);
+        self.build(settings, source, None)
+    }
+
+    /// A timed test that runs past the replayed words carries on with fresh
+    /// ones.
+    fn repeat(&mut self, previous: &PreparedTest) -> PreparedTest {
+        let settings = previous.settings;
+        let continuation: Box<dyn TextSource> = if settings.mode == Mode::Time {
+            self.word_source(&settings)
+        } else {
+            Box::new(EmptySource)
+        };
+        let targets = if previous.test.is_freeform() {
+            Vec::new()
+        } else {
+            previous.test.targets()
+        };
+        let source = Box::new(ReplaySource::new(targets, continuation));
+        self.build(settings, source, previous.quote.clone())
     }
 }
 

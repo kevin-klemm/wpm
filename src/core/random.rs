@@ -9,7 +9,7 @@ pub trait Random {
 }
 
 /// A small, fast, deterministic generator (mulberry32). It produces the same
-/// sequence as webtype's `seededRandom` for the same seed.
+/// sequence as the reference JavaScript mulberry32 for the same seed.
 #[derive(Debug, Clone)]
 pub struct Mulberry32 {
     state: u32,
@@ -70,7 +70,7 @@ mod tests {
 
     #[test]
     fn matches_the_reference_mulberry32_sequence() {
-        // First outputs of mulberry32(1), as produced by webtype's seededRandom.
+        // First outputs of mulberry32(1) from the reference implementation.
         let mut rng = Mulberry32::new(1);
         let got: Vec<f64> = (0..3).map(|_| rng.next_f64()).collect();
         let want = [
@@ -115,5 +115,15 @@ mod tests {
         let a = fork(&mut Mulberry32::new(5)).next_f64();
         let b = fork(&mut Mulberry32::new(5)).next_f64();
         assert_eq!(a, b);
+    }
+
+    #[test]
+    fn entropy_seeds_differ_between_generators() {
+        // Two draws of 32 random bits colliding three times running would
+        // take astronomical luck.
+        let differs = (0..3).any(|_| {
+            Mulberry32::from_entropy().next_f64() != Mulberry32::from_entropy().next_f64()
+        });
+        assert!(differs);
     }
 }

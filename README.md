@@ -4,10 +4,7 @@
 [![Rust](https://img.shields.io/badge/Rust-2024-orange)](https://www.rust-lang.org)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-A minimal typing test for the terminal, in the spirit of
-[monkeytype](https://monkeytype.com). Formerly `webtype`, a browser app; this
-is a Rust port of the same engine. It scores by the same rules, so the numbers
-match.
+A minimal typing test for the terminal. Type the words, get your speed.
 
 - **Modes:** time (15/30/60/120 s), words (10/25/50/100), quote
   (short/medium/long/all) and zen (untimed free typing).
@@ -18,6 +15,10 @@ match.
   a per-second speed chart, plus a personal best for each configuration.
 - One static binary with the word lists and quotes compiled in. No network,
   no telemetry.
+
+![A test in progress](assets/test.svg)
+
+![The results of a test](assets/results.svg)
 
 ## Install
 
@@ -60,99 +61,36 @@ Settings and personal bests are saved in `$XDG_CONFIG_HOME/wpm` (normally
 | `←` `→`                            | change mode                           |
 | `↑` `↓`                            | change duration / word count / quote length |
 | `^p` `^n` `^l`                     | toggle punctuation, numbers, word list |
+| `^b`                               | personal bests                        |
 | `^c` / `^q`                        | quit                                  |
 
 On the results screen: `enter` for the next test, `r` to repeat the same
-text, `q` or `esc` to quit.
+text, `b` for personal bests, `q` or `esc` to quit.
+
+### Personal bests
+
+`^b` (or `b` on the results screen) opens a table of your best result for
+every configuration, with the current one highlighted. `↑` `↓` (or `j` `k`,
+`PgUp` `PgDn`, `Home` `End`) scroll, `esc`, `b`, `q` or `enter` go back to
+where you were, and `tab` starts a new test. `wpm --stats` prints the same
+table without starting the app.
 
 Settings only change between tests, so a stray arrow key can't throw a test
 away. You can only backspace into a previous word if it contains a mistake,
 as in most typing tests. The controls hide while you type.
 
-## How the numbers are worked out
-
-- **wpm**: the characters of _correctly typed words_, plus the space after
-  each, divided by five, per minute. A word with a mistake left in it
-  contributes nothing.
-- **raw**: the same, but counting everything typed, mistakes included.
-- **accuracy**: correct keystrokes over total keystrokes. It counts what you
-  _pressed_, so fixing a typo does not erase it. Backspace is not a keystroke.
-- **consistency**: 100 minus the coefficient of variation of the per-second
-  raw speed. Even typing scores high; bursts and stalls score low.
-- **characters**: `correct / incorrect / extra / missed`. _Extra_ is typed past
-  the end of a word, _missed_ is skipped by pressing space early.
-
-A timed test's duration is capped at its limit, however late the final frame
-arrives. Tests under one second, and zen sessions, don't count towards
-personal bests. Personal bests are kept per configuration label, such as
-`time 30` or `words 50 punctuation`. Live speed appears after the first
-second, when it starts to mean something.
-
-## Architecture
-
-```
-src/
-  core/              pure logic, no terminal or filesystem: everything that decides a score
-    typing_test.rs   the state machine: keystrokes in, typed text and stats out
-    rules.rs         what makes each mode different, expressed as data
-    scoring.rs       pure functions: credited characters, breakdown, wpm, consistency
-    sampler.rs       per-second speed samples for the chart and consistency
-    factory.rs       builds a test (rules + text source) from settings
-    settings.rs      settings type, defaults, validation, labels and setting changes
-    text/            word generation, punctuation/numbers, quotes, text sources
-    clock.rs         Clock trait: system and manual clocks
-    random.rs        Random trait: mulberry32, identical to webtype's seeded generator
-  storage/           KeyValueStore (file and memory), settings and personal bests
-  app.rs             session controller: commands in, test state and results out
-  input.rs           key presses to commands
-  ui/                ratatui views: words, status, settings bar, results and chart
-  content.rs         the bundled word lists and quotes (from data/)
-  cli.rs             command-line options
-  main.rs            composition root: the only place concrete pieces meet
-```
-
-The engine never branches on a mode's name. Modes differ only by their
-`ModeRules` (time limit, whether the text ends the test, free typing) and by
-their `TextSource` (endless random words, a fixed number, a quote, nothing).
-Adding a mode means adding rules and a source, not editing the engine.
-
-Everything with a side effect sits behind a trait and is injected: the
-`Clock`, the `Random` generator, the `KeyValueStore` and the
-`ContentProvider`. The `App` controller does no terminal I/O, so a whole
-session can be driven from tests with a manual clock, and `main.rs` is the
-only file that touches the real terminal, clock and filesystem.
-
-The words view lays out a window of words and drops the top line when the
-caret reaches the third, so the active line stays put.
-
 ## Development
 
 ```sh
 cargo test                                 # unit and integration tests
-cargo fmt --all --check                    # formatting
 cargo clippy --all-targets -- -D warnings  # lints
+cargo llvm-cov --summary-only              # coverage
+cargo run --example screenshot             # regenerate assets/*.svg
 ```
 
-- **Unit tests** sit beside the code they cover: the engine, scoring, text
-  generation, storage, key mapping and every view (rendered into a ratatui
-  test buffer).
-- **Integration tests** (`tests/app.rs`) drive whole sessions through the
-  controller and the UI with a manual clock and an in-memory store.
-
-## CI and releases
-
-- `.github/workflows/ci.yml` runs on every push and pull request: formatting
-  and clippy, build and tests on Linux and macOS, and a check against the
-  minimum supported Rust version in `Cargo.toml`.
-- `.github/workflows/release.yml` runs on a `v*` tag: it tests, builds
-  release binaries for Linux x86_64 and macOS arm64, and publishes them as
-  `.tar.gz` archives with SHA-256 checksums on a GitHub release.
-
-```sh
-git tag v0.1.0 && git push origin v0.1.0
-```
-
-Dependabot keeps the crates and actions current.
+CI runs formatting, clippy, tests on Linux and macOS, an MSRV check and a
+coverage gate on every pull request. Pushing a `v*` tag publishes release
+binaries for Linux x86_64 and macOS arm64.
 
 ## Content
 

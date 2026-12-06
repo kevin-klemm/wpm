@@ -15,7 +15,7 @@ pub const VISIBLE_LINES: usize = 3;
 
 /// The line, counting from 0 at the top, that the caret is kept above. When
 /// the caret reaches it the top line scrolls away, so the active line stays
-/// put, the way monkeytype scrolls.
+/// put.
 pub const SCROLL_LINE: usize = 2;
 
 /// Words laid out past the caret; comfortably more than fits on screen.

@@ -1,30 +1,34 @@
-//! Persists the test configuration between sessions.
+//! Test settings saved as JSON in a [`KeyValueStore`].
 
 use std::rc::Rc;
 
 use super::store::{KeyValueStore, read_json};
+use crate::core::ports::SettingsStore;
 use crate::core::settings::TestSettings;
 
-const KEY: &str = "settings";
+/// The key the settings are saved under: `settings.json` on disk.
+pub const KEY: &str = "settings";
 
-/// Loads and saves [`TestSettings`].
-pub struct SettingsRepository {
+/// Saves [`TestSettings`] as JSON. Loading repairs anything missing or
+/// malformed with defaults.
+pub struct JsonSettingsStore {
     store: Rc<dyn KeyValueStore>,
 }
 
-impl SettingsRepository {
+impl JsonSettingsStore {
     pub fn new(store: Rc<dyn KeyValueStore>) -> Self {
         Self { store }
     }
+}
 
-    /// The saved settings, with defaults for anything missing or malformed.
-    pub fn load(&self) -> TestSettings {
+impl SettingsStore for JsonSettingsStore {
+    fn load(&self) -> TestSettings {
         read_json(self.store.as_ref(), KEY)
             .map(|v| TestSettings::normalize(&v))
             .unwrap_or_default()
     }
 
-    pub fn save(&self, settings: &TestSettings) {
+    fn save(&self, settings: &TestSettings) {
         if let Ok(json) = serde_json::to_string_pretty(settings) {
             self.store.set(KEY, &json);
         }
@@ -39,13 +43,13 @@ mod tests {
 
     #[test]
     fn loads_defaults_when_nothing_is_saved() {
-        let repo = SettingsRepository::new(Rc::new(MemoryStore::new()));
+        let repo = JsonSettingsStore::new(Rc::new(MemoryStore::new()));
         assert_eq!(repo.load(), TestSettings::default());
     }
 
     #[test]
     fn round_trips_settings() {
-        let repo = SettingsRepository::new(Rc::new(MemoryStore::new()));
+        let repo = JsonSettingsStore::new(Rc::new(MemoryStore::new()));
         let s = TestSettings {
             mode: Mode::Words,
             numbers: true,
@@ -59,8 +63,18 @@ mod tests {
     fn repairs_corrupt_settings() {
         let store = Rc::new(MemoryStore::new());
         store.set(KEY, r#"{"mode": "zen", "seconds": "lots"}"#);
-        let loaded = SettingsRepository::new(store).load();
+        let loaded = JsonSettingsStore::new(store).load();
         assert_eq!(loaded.mode, Mode::Zen);
         assert_eq!(loaded.seconds, TestSettings::default().seconds);
+    }
+
+    #[test]
+    fn ignores_unreadable_settings() {
+        let store = Rc::new(MemoryStore::new());
+        store.set(KEY, "{oops");
+        assert_eq!(
+            JsonSettingsStore::new(store).load(),
+            TestSettings::default()
+        );
     }
 }

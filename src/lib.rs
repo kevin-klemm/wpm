@@ -4,20 +4,23 @@
 //! testable without a terminal:
 //!
 //! - [`core`]: the typing engine, scoring, text generation and settings.
-//! - [`storage`]: settings and personal bests behind a key-value store.
+//! - [`storage`]: JSON implementations of the storage ports in
+//!   [`core::ports`], over a key-value store.
 //! - [`app`]: the session controller that turns [`app::Command`]s into test
 //!   state, with no terminal I/O.
-//! - [`input`]: maps key presses to commands.
+//! - [`input`]: maps key presses to commands, one key map per screen.
 //! - [`ui`]: draws the application with ratatui.
+//! - [`runtime`]: the event loop, over any input source and backend.
 //! - [`content`]: the bundled word lists and quotes.
 //!
 //! `main.rs` is the composition root: the only place that touches the real
-//! terminal, clock, random source and filesystem.
+//! terminal, clocks, random source and filesystem.
 
 pub mod app;
 pub mod cli;
 pub mod content;
 pub mod core;
 pub mod input;
+pub mod runtime;
 pub mod storage;
 pub mod ui;
