@@ -82,7 +82,7 @@ mod tests {
     }
 
     #[test]
-    fn saves_the_webtype_compatible_format() {
+    fn saves_one_object_keyed_by_label() {
         let (repo, mem) = repo();
         let mut bests = PersonalBests::new();
         bests.submit("time 30", candidate(80.0), 1000.0);

@@ -78,7 +78,7 @@ impl Ui {
         ])
         .areas(column);
 
-        // The controls fade while typing, as in webtype.
+        // The controls fade while typing.
         if !app.is_running() {
             Paragraph::new(settings_bar::settings_lines(app.settings(), width))
                 .centered()

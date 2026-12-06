@@ -12,7 +12,7 @@ use crate::core::settings::{
 type Group = Vec<(String, bool)>;
 
 /// The option groups to show for `s`, in display order. Groups a mode does
-/// not use are left out, as webtype hides them.
+/// not use are left out.
 pub fn groups(s: &TestSettings) -> Vec<Group> {
     let generated = s.mode.uses_generated_words();
     let mut groups = Vec::new();
