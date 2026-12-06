@@ -7,6 +7,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use clap::Parser;
+use jiff::tz::TimeZone;
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::cursor::SetCursorStyle;
 use ratatui::crossterm::event::{
@@ -38,7 +39,8 @@ fn main() -> ExitCode {
     let store = open_store();
 
     if cli.stats {
-        print!("{}", bests_table(&PersonalBestStore::new(store).all()));
+        let bests = PersonalBestStore::new(store).all();
+        print!("{}", bests_table(&bests, &TimeZone::system()));
         return ExitCode::SUCCESS;
     }
 

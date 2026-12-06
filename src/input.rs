@@ -21,8 +21,13 @@ use crate::core::settings::SettingChange;
 ///   Ctrl-Backspace).
 /// - `Esc` ends a zen session, or otherwise starts a new test.
 ///
-/// On the results screen: `Enter` for a new test, `r` to repeat it, and `q`
-/// or `Esc` to quit.
+/// On the results screen: `Enter` for a new test, `r` to repeat it, `b` for
+/// personal bests, and `q` or `Esc` to quit.
+///
+/// `Ctrl-B` opens the personal bests from the test screen too. There, `↑`
+/// `↓` (or `k` `j`, `PgUp` `PgDn`, `Home` `End`) scroll, `Esc`, `b`, `q` or
+/// `Enter` go back, and only `Tab` and the quit keys keep their usual
+/// meaning.
 pub fn command_for_key(key: KeyEvent, phase: Phase) -> Option<Command> {
     if key.kind == KeyEventKind::Release {
         return None;
@@ -32,8 +37,15 @@ pub fn command_for_key(key: KeyEvent, phase: Phase) -> Option<Command> {
     let sup = key.modifiers.contains(KeyModifiers::SUPER);
     let shortcut = ctrl && !alt;
 
+    if matches!(key.code, KeyCode::Char('c' | 'q')) && shortcut {
+        return Some(Command::Quit);
+    }
+    if phase == Phase::Bests {
+        return bests_command(key.code, shortcut);
+    }
+
     let global = match key.code {
-        KeyCode::Char('c' | 'q') if shortcut => Some(Command::Quit),
+        KeyCode::Char('b') if shortcut => Some(Command::ToggleBests),
         KeyCode::Char('p') if shortcut => Some(Command::Change(SettingChange::TogglePunctuation)),
         KeyCode::Char('n') if shortcut => Some(Command::Change(SettingChange::ToggleNumbers)),
         KeyCode::Char('l') if shortcut => Some(Command::Change(SettingChange::Language)),
@@ -52,6 +64,7 @@ pub fn command_for_key(key: KeyEvent, phase: Phase) -> Option<Command> {
         Phase::Result => match key.code {
             KeyCode::Enter => Some(Command::Restart),
             KeyCode::Char('r') if !ctrl && !sup => Some(Command::Repeat),
+            KeyCode::Char('b') if !ctrl && !sup => Some(Command::ToggleBests),
             KeyCode::Char('q') | KeyCode::Esc if !ctrl => Some(Command::Quit),
             _ => None,
         },
@@ -64,6 +77,28 @@ pub fn command_for_key(key: KeyEvent, phase: Phase) -> Option<Command> {
             KeyCode::Char(c) => Some(Command::Type(c)),
             _ => None,
         },
+        // Returned early above; kept so the match stays exhaustive.
+        Phase::Bests => bests_command(key.code, shortcut),
+    }
+}
+
+/// Rows a page key moves the personal bests selection.
+pub const PAGE_ROWS: isize = 10;
+
+/// Keys on the personal bests screen.
+fn bests_command(code: KeyCode, shortcut: bool) -> Option<Command> {
+    match code {
+        KeyCode::Char('b') if shortcut => Some(Command::ToggleBests),
+        _ if shortcut => None,
+        KeyCode::Esc | KeyCode::Enter | KeyCode::Char('b' | 'q') => Some(Command::ToggleBests),
+        KeyCode::Up | KeyCode::Char('k') => Some(Command::Move(-1)),
+        KeyCode::Down | KeyCode::Char('j') => Some(Command::Move(1)),
+        KeyCode::PageUp => Some(Command::Move(-PAGE_ROWS)),
+        KeyCode::PageDown => Some(Command::Move(PAGE_ROWS)),
+        KeyCode::Home => Some(Command::Move(isize::MIN)),
+        KeyCode::End => Some(Command::Move(isize::MAX)),
+        KeyCode::Tab | KeyCode::BackTab => Some(Command::Restart),
+        _ => None,
     }
 }
 
@@ -186,6 +221,49 @@ mod tests {
         assert_eq!(result(key(KeyCode::Char('q'))), Some(Command::Quit));
         assert_eq!(result(key(KeyCode::Char('x'))), None);
         assert_eq!(result(key(KeyCode::Backspace)), None);
+    }
+
+    #[test]
+    fn opens_personal_bests() {
+        let ctrl_b = with(KeyCode::Char('b'), KeyModifiers::CONTROL);
+        assert_eq!(test(ctrl_b), Some(Command::ToggleBests));
+        assert_eq!(result(ctrl_b), Some(Command::ToggleBests));
+        assert_eq!(result(key(KeyCode::Char('b'))), Some(Command::ToggleBests));
+        // A plain `b` is typed during a test.
+        assert_eq!(test(key(KeyCode::Char('b'))), Some(Command::Type('b')));
+    }
+
+    #[test]
+    fn maps_personal_bests_keys() {
+        let bests = |k| command_for_key(k, Phase::Bests);
+        for code in [
+            KeyCode::Esc,
+            KeyCode::Enter,
+            KeyCode::Char('b'),
+            KeyCode::Char('q'),
+        ] {
+            assert_eq!(bests(key(code)), Some(Command::ToggleBests));
+        }
+        assert_eq!(
+            bests(with(KeyCode::Char('b'), KeyModifiers::CONTROL)),
+            Some(Command::ToggleBests)
+        );
+        assert_eq!(bests(key(KeyCode::Up)), Some(Command::Move(-1)));
+        assert_eq!(bests(key(KeyCode::Char('j'))), Some(Command::Move(1)));
+        assert_eq!(
+            bests(key(KeyCode::PageDown)),
+            Some(Command::Move(PAGE_ROWS))
+        );
+        assert_eq!(bests(key(KeyCode::Home)), Some(Command::Move(isize::MIN)));
+        assert_eq!(bests(key(KeyCode::Tab)), Some(Command::Restart));
+        assert_eq!(
+            bests(with(KeyCode::Char('c'), KeyModifiers::CONTROL)),
+            Some(Command::Quit)
+        );
+        // Settings keys do nothing here.
+        assert_eq!(bests(key(KeyCode::Left)), None);
+        assert_eq!(bests(with(KeyCode::Char('p'), KeyModifiers::CONTROL)), None);
+        assert_eq!(bests(key(KeyCode::Char('x'))), None);
     }
 
     #[test]

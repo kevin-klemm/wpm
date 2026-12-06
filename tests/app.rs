@@ -350,3 +350,108 @@ fn a_tiny_terminal_gets_a_message() {
         .collect();
     assert!(text.contains("terminal"));
 }
+
+#[test]
+fn personal_bests_open_from_an_idle_test_and_go_back_to_it() {
+    let mut s = Session::words(10);
+    let generation = s.app.generation();
+    s.key(KeyCode::Char('b'), KeyModifiers::CONTROL);
+    assert_eq!(s.app.phase(), Phase::Bests);
+    assert!(s.app.bests().unwrap().entries.is_empty());
+
+    let mut ui = Ui::new();
+    let screen = s.screen(&mut ui);
+    assert!(screen.contains("personal bests"), "{screen}");
+    assert!(screen.contains("No personal bests yet"));
+    assert!(screen.contains("esc back"));
+
+    s.key(KeyCode::Esc, KeyModifiers::NONE);
+    assert_eq!(s.app.phase(), Phase::Test);
+    assert_eq!(
+        s.app.generation(),
+        generation,
+        "the same test is still there"
+    );
+    assert!(s.app.bests().is_none());
+}
+
+#[test]
+fn personal_bests_open_from_the_results_and_go_back_to_them() {
+    let mut s = Session::words(10);
+    s.type_all(400.0);
+    let wpm = s.app.result().unwrap().stats.wpm;
+    s.key(KeyCode::Char('b'), KeyModifiers::NONE);
+    assert_eq!(s.app.phase(), Phase::Bests);
+
+    let bests = s.app.bests().unwrap();
+    assert_eq!(bests.entries.len(), 1);
+    assert_eq!(bests.entries[0].0, "words 10");
+    assert_eq!(bests.entries[0].1.wpm, wpm);
+    assert_eq!(bests.current, Some(0));
+
+    let mut ui = Ui::new();
+    let screen = s.screen(&mut ui);
+    assert!(screen.contains("words 10"), "{screen}");
+    assert!(screen.contains("100%"));
+
+    s.key(KeyCode::Char('q'), KeyModifiers::NONE);
+    assert_eq!(s.app.phase(), Phase::Result);
+    assert!(!s.app.should_quit(), "q closes the table, not the app");
+    assert_eq!(s.app.result().unwrap().stats.wpm, wpm);
+}
+
+#[test]
+fn personal_bests_cannot_open_mid_test() {
+    let mut s = Session::words(10);
+    s.type_text("a");
+    s.app.dispatch(Command::ToggleBests);
+    assert_eq!(s.app.phase(), Phase::Test);
+    assert!(s.app.bests().is_none());
+}
+
+#[test]
+fn personal_bests_select_the_current_configuration_and_scroll() {
+    let mut s = Session::words(10);
+    s.type_all(400.0);
+    for count in [25, 50] {
+        s.app.dispatch(Command::Change(SettingChange::Length(1)));
+        assert_eq!(s.app.settings().word_count, count);
+        s.type_all(400.0);
+    }
+    s.app.dispatch(Command::ToggleBests);
+    let bests = s.app.bests().unwrap();
+    let labels: Vec<&str> = bests.entries.iter().map(|(l, _)| l.as_str()).collect();
+    assert_eq!(labels, ["words 10", "words 25", "words 50"]);
+    assert_eq!(bests.current, Some(2));
+    assert_eq!(bests.selected, 2);
+
+    let selected = |s: &Session| s.app.bests().unwrap().selected;
+    s.key(KeyCode::Down, KeyModifiers::NONE);
+    assert_eq!(selected(&s), 2, "stops at the end");
+    s.key(KeyCode::Home, KeyModifiers::NONE);
+    assert_eq!(selected(&s), 0);
+    s.key(KeyCode::Up, KeyModifiers::NONE);
+    assert_eq!(selected(&s), 0, "stops at the start");
+    s.key(KeyCode::Char('j'), KeyModifiers::NONE);
+    assert_eq!(selected(&s), 1);
+}
+
+#[test]
+fn settings_do_not_change_from_the_personal_bests() {
+    let mut s = Session::words(10);
+    s.app.dispatch(Command::ToggleBests);
+    s.app.dispatch(Command::Change(SettingChange::Mode(1)));
+    assert_eq!(s.app.settings().mode, Mode::Words);
+    assert_eq!(s.app.phase(), Phase::Bests);
+}
+
+#[test]
+fn tab_from_the_personal_bests_starts_a_new_test() {
+    let mut s = Session::words(10);
+    s.type_all(400.0);
+    s.app.dispatch(Command::ToggleBests);
+    s.key(KeyCode::Tab, KeyModifiers::NONE);
+    assert_eq!(s.app.phase(), Phase::Test);
+    assert!(s.app.bests().is_none());
+    assert!(!s.app.test().is_started());
+}

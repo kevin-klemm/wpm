@@ -187,6 +187,16 @@ mod tests {
     }
 
     #[test]
+    fn stores_speeds_exactly_so_an_equal_score_is_not_a_new_best() {
+        let (bests, _) = store();
+        // Values like this read back one ULP low without exact float parsing.
+        let wpm = 2800.0 / 15.0;
+        bests.submit("words 10", candidate(wpm));
+        assert_eq!(bests.get("words 10").map(|b| b.wpm), Some(wpm));
+        assert!(!bests.submit("words 10", candidate(wpm)).is_new_best);
+    }
+
+    #[test]
     fn clears_everything() {
         let (bests, _) = store();
         bests.submit("zen", candidate(10.0));

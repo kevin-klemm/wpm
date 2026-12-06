@@ -60,10 +60,19 @@ Settings and personal bests are saved in `$XDG_CONFIG_HOME/wpm` (normally
 | `←` `→`                            | change mode                           |
 | `↑` `↓`                            | change duration / word count / quote length |
 | `^p` `^n` `^l`                     | toggle punctuation, numbers, word list |
+| `^b`                               | personal bests                        |
 | `^c` / `^q`                        | quit                                  |
 
 On the results screen: `enter` for the next test, `r` to repeat the same
-text, `q` or `esc` to quit.
+text, `b` for personal bests, `q` or `esc` to quit.
+
+### Personal bests
+
+`^b` (or `b` on the results screen) opens a table of your best result for
+every configuration, with the current one highlighted. `↑` `↓` (or `j` `k`,
+`PgUp` `PgDn`, `Home` `End`) scroll, `esc`, `b`, `q` or `enter` go back to
+where you were, and `tab` starts a new test. `wpm --stats` prints the same
+table without starting the app.
 
 Settings only change between tests, so a stray arrow key can't throw a test
 away. You can only backspace into a previous word if it contains a mistake,

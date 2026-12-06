@@ -4,6 +4,7 @@
 //! state it is given, apart from [`words::WordsView`], which remembers its
 //! scroll position between frames.
 
+pub mod bests;
 pub mod format;
 pub mod result;
 pub mod settings_bar;
@@ -20,6 +21,7 @@ use ratatui::widgets::{Paragraph, Widget, Wrap};
 
 use crate::app::{App, Phase};
 use crate::core::settings::Mode;
+use bests::BestsView;
 use result::ResultView;
 use words::{VISIBLE_LINES, WordsView};
 use wrap::pack;
@@ -83,8 +85,12 @@ impl Ui {
         }
         Paragraph::new(footer_lines).centered().render(footer, buf);
 
-        match (app.phase(), app.result()) {
-            (Phase::Result, Some(model)) => {
+        match (app.phase(), app.result(), app.bests()) {
+            (Phase::Bests, _, Some(model)) => {
+                BestsView::new(model).render(body, buf);
+                None
+            }
+            (Phase::Result, Some(model), _) => {
                 ResultView::new(model).render(body, buf);
                 None
             }
@@ -135,6 +141,7 @@ pub fn hints(app: &App, width: usize) -> Vec<Line<'static>> {
             keys.extend([
                 ("enter", "next test"),
                 ("r", "repeat"),
+                ("b", "bests"),
                 ("←→↑↓", "settings"),
             ]);
             keys.push(("q", "quit"));
@@ -151,9 +158,17 @@ pub fn hints(app: &App, width: usize) -> Vec<Line<'static>> {
                 keys.push(("↑↓", "length"));
             }
             if mode.uses_generated_words() {
-                keys.extend([("^p", "punct"), ("^n", "numbers"), ("^l", "list")]);
+                keys.extend([("^p", "punct"), ("^n", "nums"), ("^l", "list")]);
             }
-            keys.extend([("tab", "restart"), ("^c", "quit")]);
+            keys.extend([("^b", "bests"), ("tab", "restart"), ("^c", "quit")]);
+        }
+        Phase::Bests => {
+            keys.extend([
+                ("↑↓", "scroll"),
+                ("esc", "back"),
+                ("tab", "new test"),
+                ("^c", "quit"),
+            ]);
         }
     }
     let items = keys

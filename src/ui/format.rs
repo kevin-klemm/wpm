@@ -3,6 +3,9 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
+
 use crate::core::typing_test::TypingTest;
 use crate::storage::personal_bests::PersonalBest;
 
@@ -28,48 +31,42 @@ pub fn counter_text(test: &TypingTest) -> String {
     format!("{}/{}", test.index(), test.words().len())
 }
 
-/// Formats Unix epoch milliseconds as a UTC calendar date, `YYYY-MM-DD`.
-pub fn date(epoch_ms: f64) -> String {
-    let days = (epoch_ms / 86_400_000.0).floor() as i64;
-    let (y, m, d) = civil_from_days(days);
-    format!("{y:04}-{m:02}-{d:02}")
+/// Formats Unix epoch milliseconds as a calendar date in `tz`, as
+/// `YYYY-MM-DD`. A timestamp out of range shows as `?`.
+pub fn date(epoch_ms: f64, tz: &TimeZone) -> String {
+    Timestamp::from_millisecond(epoch_ms as i64)
+        .map(|ts| ts.to_zoned_datetime(tz.clone()).date().to_string())
+        .unwrap_or_else(|_| "?".to_owned())
 }
 
-/// Converts days since 1970-01-01 to a proleptic Gregorian date
-/// (Howard Hinnant's `civil_from_days`).
-fn civil_from_days(days: i64) -> (i64, u32, u32) {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
-    let y = yoe + era * 400 + i64::from(m <= 2);
-    (y, m, d)
+/// Column headings for a table of personal bests.
+pub const BEST_COLUMNS: [&str; 5] = ["test", "wpm", "raw", "acc", "date"];
+
+/// One personal best as table cells, matching [`BEST_COLUMNS`].
+pub fn best_cells(label: &str, best: &PersonalBest, tz: &TimeZone) -> [String; 5] {
+    [
+        label.to_owned(),
+        whole(best.wpm),
+        whole(best.raw_wpm),
+        format!("{}%", whole(best.accuracy)),
+        date(best.timestamp, tz),
+    ]
 }
 
-/// A plain-text table of personal bests, for `wpm --stats`.
-pub fn bests_table(bests: &BTreeMap<String, PersonalBest>) -> String {
+/// A plain-text table of personal bests, for `wpm --stats`, with dates in
+/// `tz`.
+pub fn bests_table(bests: &BTreeMap<String, PersonalBest>, tz: &TimeZone) -> String {
     if bests.is_empty() {
         return "No personal bests yet. Finish a test to set one.\n".to_owned();
     }
     let width = bests.keys().map(String::len).max().unwrap_or(0).max(4);
-    let mut out = format!(
-        "{:<width$}  {:>5}  {:>5}  {:>5}  {}\n",
-        "test", "wpm", "raw", "acc", "date"
-    );
+    let row = |out: &mut String, [label, wpm, raw, acc, date]: [String; 5]| {
+        let _ = writeln!(out, "{label:<width$}  {wpm:>5}  {raw:>5}  {acc:>5}  {date}");
+    };
+    let mut out = String::new();
+    row(&mut out, BEST_COLUMNS.map(str::to_owned));
     for (label, best) in bests {
-        let _ = writeln!(
-            out,
-            "{:<width$}  {:>5}  {:>5}  {:>5}  {}",
-            label,
-            whole(best.wpm),
-            whole(best.raw_wpm),
-            format!("{}%", whole(best.accuracy)),
-            date(best.timestamp),
-        );
+        row(&mut out, best_cells(label, best, tz));
     }
     out
 }
@@ -92,17 +89,23 @@ mod tests {
     }
 
     #[test]
-    fn formats_dates() {
-        assert_eq!(date(0.0), "1970-01-01");
-        assert_eq!(date(951_782_400_000.0), "2000-02-29");
-        assert_eq!(date(1_796_428_800_000.0), "2026-12-05");
-        assert_eq!(date(-86_400_000.0), "1969-12-31");
+    fn formats_dates_in_a_time_zone() {
+        let utc = TimeZone::UTC;
+        assert_eq!(date(0.0, &utc), "1970-01-01");
+        assert_eq!(date(951_782_400_000.0, &utc), "2000-02-29");
+        assert_eq!(date(-86_400_000.0, &utc), "1969-12-31");
+        // 2026-12-06 04:38 UTC is still the evening of the 5th in New York.
+        let utc_morning = 1_796_531_890_786.0;
+        assert_eq!(date(utc_morning, &utc), "2026-12-06");
+        let eastern = TimeZone::fixed(jiff::tz::offset(-5));
+        assert_eq!(date(utc_morning, &eastern), "2026-12-05");
+        assert_eq!(date(f64::MAX, &utc), "?");
     }
 
     #[test]
     fn tabulates_bests() {
         let mut bests = BTreeMap::new();
-        assert!(bests_table(&bests).contains("No personal bests"));
+        assert!(bests_table(&bests, &TimeZone::UTC).contains("No personal bests"));
         bests.insert(
             "words 50 punctuation".to_owned(),
             PersonalBest {
@@ -112,7 +115,7 @@ mod tests {
                 timestamp: 0.0,
             },
         );
-        let table = bests_table(&bests);
+        let table = bests_table(&bests, &TimeZone::UTC);
         let lines: Vec<_> = table.lines().collect();
         assert_eq!(lines.len(), 2);
         assert!(lines[0].starts_with("test "));

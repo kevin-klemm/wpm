@@ -6,7 +6,9 @@ use crate::core::factory::{PreparedTest, TestFactory};
 use crate::core::settings::{SettingChange, TestSettings};
 use crate::core::text::quotes::Quote;
 use crate::core::typing_test::{TestStats, TypingTest};
-use crate::storage::personal_bests::{Candidate, PersonalBestOutcome, PersonalBestStore};
+use crate::storage::personal_bests::{
+    Candidate, PersonalBest, PersonalBestOutcome, PersonalBestStore,
+};
 use crate::storage::settings_repository::SettingsRepository;
 
 /// Tests shorter than this are too short for their speed to mean anything.
@@ -17,6 +19,8 @@ pub const MIN_RECORDED_MS: f64 = 1000.0;
 pub enum Phase {
     Test,
     Result,
+    /// The personal bests table.
+    Bests,
 }
 
 /// What the user asked for, independent of which key they pressed.
@@ -34,6 +38,11 @@ pub enum Command {
     /// Changes the settings and starts a new test. Ignored while a test is
     /// running, so a stray arrow key cannot throw a test away.
     Change(SettingChange),
+    /// Opens the personal bests table, or closes it and goes back to where
+    /// it was opened from. Ignored while a test is running.
+    ToggleBests,
+    /// Moves the selection in the personal bests table.
+    Move(isize),
     Quit,
 }
 
@@ -48,6 +57,35 @@ pub struct ResultModel {
     pub personal_best: Option<PersonalBestOutcome>,
 }
 
+/// Everything the personal bests screen shows: a snapshot of the bests
+/// taken when it opened.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BestsModel {
+    /// Every best, ordered by label.
+    pub entries: Vec<(String, PersonalBest)>,
+    /// The row for the current configuration, if it has a best.
+    pub current: Option<usize>,
+    /// The highlighted row; the table scrolls to keep it in view.
+    pub selected: usize,
+}
+
+impl BestsModel {
+    fn new(entries: Vec<(String, PersonalBest)>, label: &str) -> Self {
+        let current = entries.iter().position(|(l, _)| l == label);
+        Self {
+            entries,
+            current,
+            selected: current.unwrap_or(0),
+        }
+    }
+
+    /// Moves the selection by `step` rows, stopping at either end.
+    fn move_by(&mut self, step: isize) {
+        let last = self.entries.len().saturating_sub(1);
+        self.selected = self.selected.saturating_add_signed(step).min(last);
+    }
+}
+
 /// One session of typing tests.
 pub struct App {
     factory: TestFactory,
@@ -57,6 +95,9 @@ pub struct App {
     current: PreparedTest,
     phase: Phase,
     result: Option<ResultModel>,
+    bests_view: Option<BestsModel>,
+    /// The screen to go back to when the bests table closes.
+    bests_return: Phase,
     generation: u64,
     quit: bool,
 }
@@ -77,6 +118,8 @@ impl App {
             current,
             phase: Phase::Test,
             result: None,
+            bests_view: None,
+            bests_return: Phase::Test,
             generation: 0,
             quit: false,
         }
@@ -104,6 +147,11 @@ impl App {
         self.result.as_ref()
     }
 
+    /// The personal bests table, while it is showing.
+    pub fn bests(&self) -> Option<&BestsModel> {
+        self.bests_view.as_ref()
+    }
+
     /// Changes whenever a new test starts, so views can reset their state.
     pub fn generation(&self) -> u64 {
         self.generation
@@ -128,8 +176,14 @@ impl App {
                 }
             }
             Command::Change(change) => {
-                if !self.is_running() {
+                if !self.is_running() && self.phase != Phase::Bests {
                     self.change_settings(self.settings.apply(change));
+                }
+            }
+            Command::ToggleBests => self.toggle_bests(),
+            Command::Move(step) => {
+                if let Some(view) = self.bests_view.as_mut() {
+                    view.move_by(step);
                 }
             }
             Command::End => self.end(),
@@ -172,6 +226,22 @@ impl App {
         self.after_input();
     }
 
+    fn toggle_bests(&mut self) {
+        match self.phase {
+            Phase::Bests => {
+                self.phase = self.bests_return;
+                self.bests_view = None;
+            }
+            _ if self.is_running() => {}
+            phase => {
+                let entries = self.bests.all().into_iter().collect();
+                self.bests_view = Some(BestsModel::new(entries, &self.settings.label()));
+                self.bests_return = phase;
+                self.phase = Phase::Bests;
+            }
+        }
+    }
+
     fn change_settings(&mut self, settings: TestSettings) {
         if settings == self.settings && self.phase == Phase::Test {
             return;
@@ -195,6 +265,7 @@ impl App {
         self.current = prepared;
         self.phase = Phase::Test;
         self.result = None;
+        self.bests_view = None;
         self.generation += 1;
     }
 
