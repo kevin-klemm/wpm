@@ -1,13 +1,12 @@
 //! Number and date formatting for display.
 
-use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
+use crate::core::bests::{PersonalBest, PersonalBests};
 use crate::core::typing_test::TypingTest;
-use crate::storage::personal_bests::PersonalBest;
 
 /// Rounds for display; speeds and percentages are shown as whole numbers.
 pub fn whole(n: f64) -> String {
@@ -55,17 +54,17 @@ pub fn best_cells(label: &str, best: &PersonalBest, tz: &TimeZone) -> [String; 5
 
 /// A plain-text table of personal bests, for `wpm --stats`, with dates in
 /// `tz`.
-pub fn bests_table(bests: &BTreeMap<String, PersonalBest>, tz: &TimeZone) -> String {
+pub fn bests_table(bests: &PersonalBests, tz: &TimeZone) -> String {
     if bests.is_empty() {
         return "No personal bests yet. Finish a test to set one.\n".to_owned();
     }
-    let width = bests.keys().map(String::len).max().unwrap_or(0).max(4);
+    let width = bests.iter().map(|(l, _)| l.len()).max().unwrap_or(0).max(4);
     let row = |out: &mut String, [label, wpm, raw, acc, date]: [String; 5]| {
         let _ = writeln!(out, "{label:<width$}  {wpm:>5}  {raw:>5}  {acc:>5}  {date}");
     };
     let mut out = String::new();
     row(&mut out, BEST_COLUMNS.map(str::to_owned));
-    for (label, best) in bests {
+    for (label, best) in bests.iter() {
         row(&mut out, best_cells(label, best, tz));
     }
     out
@@ -104,10 +103,10 @@ mod tests {
 
     #[test]
     fn tabulates_bests() {
-        let mut bests = BTreeMap::new();
+        let mut bests = PersonalBests::new();
         assert!(bests_table(&bests, &TimeZone::UTC).contains("No personal bests"));
         bests.insert(
-            "words 50 punctuation".to_owned(),
+            "words 50 punctuation",
             PersonalBest {
                 wpm: 81.6,
                 raw_wpm: 90.2,

@@ -6,6 +6,9 @@ rust-version = "1.88"
 description = "A minimal terminal typing test focused on words per minute."
 license = "MIT"
 readme = "README.md"
+repository = "https://github.com/kevin-klemm/wpm"
+homepage = "https://github.com/kevin-klemm/wpm"
+exclude = ["assets/", ".github/"]
 keywords = ["typing", "wpm", "tui", "terminal"]
 categories = ["command-line-utilities"]
 

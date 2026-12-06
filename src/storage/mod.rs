@@ -1,5 +1,6 @@
-//! Persistence: a key-value store abstraction, settings and personal bests.
+//! Persistence: a key-value store abstraction and the JSON implementations
+//! of the [`crate::core::ports`] storage traits.
 
-pub mod personal_bests;
-pub mod settings_repository;
+pub mod json_bests;
+pub mod json_settings;
 pub mod store;

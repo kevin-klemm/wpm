@@ -9,6 +9,7 @@ pub mod format;
 pub mod result;
 pub mod settings_bar;
 pub mod status;
+pub mod svg;
 pub mod theme;
 pub mod words;
 pub mod wrap;
@@ -19,8 +20,8 @@ use ratatui::layout::{Constraint, Flex, Layout, Position, Rect};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Widget, Wrap};
 
-use crate::app::{App, Phase};
-use crate::core::settings::Mode;
+use crate::app::{App, Screen};
+use crate::input::{HintContext, keymap};
 use bests::BestsView;
 use result::ResultView;
 use words::{VISIBLE_LINES, WordsView};
@@ -85,16 +86,16 @@ impl Ui {
         }
         Paragraph::new(footer_lines).centered().render(footer, buf);
 
-        match (app.phase(), app.result(), app.bests()) {
-            (Phase::Bests, _, Some(model)) => {
-                BestsView::new(model).render(body, buf);
+        match app.screen() {
+            Screen::Bests { view, .. } => {
+                BestsView::new(view).render(body, buf);
                 None
             }
-            (Phase::Result, Some(model), _) => {
+            Screen::Result(model) => {
                 ResultView::new(model).render(body, buf);
                 None
             }
-            _ => self.render_test(app, body, buf),
+            Screen::Test => self.render_test(app, body, buf),
         }
     }
 
@@ -132,51 +133,16 @@ fn column(area: Rect) -> Rect {
 }
 
 /// Key hints for what can be done right now, wrapped to `width` between
-/// hints.
+/// hints. The hints come from the screen's [`KeyMap`](crate::input::KeyMap),
+/// so they always match the keys.
 pub fn hints(app: &App, width: usize) -> Vec<Line<'static>> {
-    let mode = app.settings().mode;
-    let mut keys: Vec<(&str, &str)> = Vec::new();
-    match app.phase() {
-        Phase::Result => {
-            keys.extend([
-                ("enter", "next test"),
-                ("r", "repeat"),
-                ("b", "bests"),
-                ("←→↑↓", "settings"),
-            ]);
-            keys.push(("q", "quit"));
-        }
-        Phase::Test if app.is_running() => {
-            keys.push(("tab", "restart"));
-            if mode == Mode::Zen {
-                keys.push(("esc", "finish"));
-            }
-        }
-        Phase::Test => {
-            keys.push(("←→", "mode"));
-            if mode != Mode::Zen {
-                keys.push(("↑↓", "length"));
-            }
-            if mode.uses_generated_words() {
-                keys.extend([("^p", "punct"), ("^n", "nums"), ("^l", "list")]);
-            }
-            keys.extend([("^b", "bests"), ("tab", "restart"), ("^c", "quit")]);
-        }
-        Phase::Bests => {
-            keys.extend([
-                ("↑↓", "scroll"),
-                ("esc", "back"),
-                ("tab", "new test"),
-                ("^c", "quit"),
-            ]);
-        }
-    }
-    let items = keys
+    let items = keymap(app.phase())
+        .hints(&HintContext::of(app))
         .into_iter()
-        .map(|(key, action)| {
+        .map(|hint| {
             vec![
-                Span::styled(key.to_owned(), theme::text()),
-                Span::styled(format!(" {action}"), theme::sub()),
+                Span::styled(hint.key, theme::text()),
+                Span::styled(format!(" {}", hint.action), theme::sub()),
             ]
         })
         .collect();

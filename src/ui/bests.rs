@@ -124,7 +124,7 @@ fn cells(values: [String; 5]) -> Vec<Cell<'static>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::storage::personal_bests::PersonalBest;
+    use crate::core::bests::PersonalBest;
 
     fn best(wpm: f64) -> PersonalBest {
         PersonalBest {

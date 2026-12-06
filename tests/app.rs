@@ -7,15 +7,17 @@ use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
-use wpm::app::{App, Command, MIN_RECORDED_MS, Phase};
+use wpm::app::{App, Command, Phase, Services};
+use wpm::core::bests::MIN_RECORDED_MS;
+use wpm::core::clock::FixedWallClock;
 use wpm::core::clock::ManualClock;
 use wpm::core::factory::{ContentProvider, TestFactory};
 use wpm::core::random::Mulberry32;
 use wpm::core::settings::{Language, Mode, SettingChange, TestSettings};
 use wpm::core::text::quotes::Quote;
 use wpm::input::command_for_key;
-use wpm::storage::personal_bests::PersonalBestStore;
-use wpm::storage::settings_repository::SettingsRepository;
+use wpm::storage::json_bests::JsonBestsRepository;
+use wpm::storage::json_settings::JsonSettingsStore;
 use wpm::storage::store::{KeyValueStore, MemoryStore};
 use wpm::ui::Ui;
 
@@ -57,12 +59,14 @@ impl Session {
             Rc::new(clock.clone()),
         );
         let kv: Rc<dyn KeyValueStore> = store.clone();
-        let app = App::new(
-            factory,
-            SettingsRepository::new(Rc::clone(&kv)),
-            PersonalBestStore::with_clock(kv, Box::new(|| 0.0)),
-            settings,
-        );
+        let services = Services {
+            tests: Box::new(factory),
+            settings: Box::new(JsonSettingsStore::new(Rc::clone(&kv))),
+            bests: Box::new(JsonBestsRepository::new(kv)),
+            // Every best is dated 1970-01-01, so screens are stable.
+            wall_clock: Box::new(FixedWallClock(0.0)),
+        };
+        let app = App::new(services, settings);
         Self { app, clock, store }
     }
 

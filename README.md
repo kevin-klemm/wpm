@@ -19,6 +19,10 @@ match.
 - One static binary with the word lists and quotes compiled in. No network,
   no telemetry.
 
+![A test in progress](assets/test.svg)
+
+![The results of a test](assets/results.svg)
+
 ## Install
 
 Requires the Rust toolchain ([rustup](https://rustup.rs)), 1.88 or later.
@@ -106,30 +110,54 @@ src/
     rules.rs         what makes each mode different, expressed as data
     scoring.rs       pure functions: credited characters, breakdown, wpm, consistency
     sampler.rs       per-second speed samples for the chart and consistency
+    bests.rs         personal bests and the rules for which results count
     factory.rs       builds a test (rules + text source) from settings
     settings.rs      settings type, defaults, validation, labels and setting changes
+    ports.rs         the interfaces the app depends on: tests, settings, bests
     text/            word generation, punctuation/numbers, quotes, text sources
-    clock.rs         Clock trait: system and manual clocks
+    clock.rs         Clock and WallClock traits: system, manual and fixed clocks
     random.rs        Random trait: mulberry32, identical to webtype's seeded generator
-  storage/           KeyValueStore (file and memory), settings and personal bests
-  app.rs             session controller: commands in, test state and results out
-  input.rs           key presses to commands
-  ui/                ratatui views: words, status, settings bar, results and chart
+  storage/           KeyValueStore (file and memory) and the JSON settings/bests stores
+  app/               session controller: commands in, screens and results out
+    screen.rs        which screen is showing, each carrying only its own data
+    records.rs       connects finished tests to the bests rules, storage and calendar
+  input/             one KeyMap per screen: its key bindings and the hints for them
+  ui/                ratatui views: words, status, settings bar, results, chart, bests
+    svg.rs           renders a buffer as SVG, for the screenshots above
+  runtime.rs         the event loop, over any EventSource, CaretControl and backend
   content.rs         the bundled word lists and quotes (from data/)
   cli.rs             command-line options
   main.rs            composition root: the only place concrete pieces meet
 ```
 
-The engine never branches on a mode's name. Modes differ only by their
-`ModeRules` (time limit, whether the text ends the test, free typing) and by
-their `TextSource` (endless random words, a fixed number, a quote, nothing).
-Adding a mode means adding rules and a source, not editing the engine.
+The design follows SOLID:
 
-Everything with a side effect sits behind a trait and is injected: the
-`Clock`, the `Random` generator, the `KeyValueStore` and the
-`ContentProvider`. The `App` controller does no terminal I/O, so a whole
-session can be driven from tests with a manual clock, and `main.rs` is the
-only file that touches the real terminal, clock and filesystem.
+- **Single responsibility.** Each piece has one reason to change: the
+  engine (`TypingTest`) knows nothing of screens, the controller (`App`)
+  nothing of keys or terminals, the key maps nothing of drawing, and storage
+  only how bests and settings are written down. The rules for personal bests
+  live in `core::bests`, apart from where they are saved.
+- **Open/closed.** The engine never branches on a mode's name. Modes differ
+  only by their `ModeRules` (time limit, whether the text ends the test, free
+  typing) and their `TextSource` (endless random words, a fixed number, a
+  quote, nothing), so adding a mode means adding rules and a source, not
+  editing the engine. A new screen is a `Screen` variant and a `KeyMap`.
+- **Liskov substitution.** Every trait has a real implementation and a test
+  one that behaves the same way: `SystemClock`/`ManualClock`,
+  `FileStore`/`MemoryStore`, `TerminalEvents`/`ScriptedEvents`.
+- **Interface segregation.** The ports are small: `TestProvider` builds tests,
+  `SettingsStore` and `BestsRepository` load and save one thing each, and a
+  `KeyMap` only maps keys and lists hints.
+- **Dependency inversion.** `App` depends on the traits in `core::ports`,
+  handed to it in a `Services` struct, not on the factory or the JSON files.
+  `runtime::run` takes its input, caret and backend as parameters. `main.rs`
+  is the only file that picks concrete types.
+
+The screen is an enum whose variants carry their own data
+(`Screen::Result(ResultModel)`, `Screen::Bests { view, back }`), so a results
+screen without a result, or a bests table with nowhere to go back to, cannot
+be represented. The footer hints come from the same `KeyMap` that handles the
+keys, and a test checks that every hinted key is bound.
 
 The words view lays out a window of words and drops the top line when the
 caret reaches the third, so the active line stays put.
@@ -140,19 +168,27 @@ caret reaches the third, so the active line stays put.
 cargo test                                 # unit and integration tests
 cargo fmt --all --check                    # formatting
 cargo clippy --all-targets -- -D warnings  # lints
+cargo llvm-cov --summary-only              # coverage (cargo install cargo-llvm-cov)
+cargo run --example screenshot             # regenerate assets/*.svg
 ```
 
 - **Unit tests** sit beside the code they cover: the engine, scoring, text
-  generation, storage, key mapping and every view (rendered into a ratatui
-  test buffer).
-- **Integration tests** (`tests/app.rs`) drive whole sessions through the
-  controller and the UI with a manual clock and an in-memory store.
+  generation, the bests rules, storage, the controller (against in-memory
+  fakes of its ports), every key map, every view (rendered into a ratatui
+  test buffer) and the event loop (driven by a scripted event source on a
+  manual clock).
+- **Integration tests**: `tests/app.rs` drives whole sessions through the
+  controller and the UI with a manual clock and an in-memory store, and
+  `tests/cli.rs` runs the `wpm` binary against a temporary config directory.
+- The screenshots are rendered from the real UI by a scripted typist, so they
+  never drift from what the app draws.
 
 ## CI and releases
 
-- `.github/workflows/ci.yml` runs on every push and pull request: formatting
-  and clippy, build and tests on Linux and macOS, and a check against the
-  minimum supported Rust version in `Cargo.toml`.
+- `.github/workflows/ci.yml` runs on every push and pull request: formatting,
+  clippy and docs (`lint`), build and tests on Linux and macOS (`test`), a
+  check against the minimum supported Rust version in `Cargo.toml` (`msrv`),
+  and line coverage with a 95% floor (`coverage`).
 - `.github/workflows/release.yml` runs on a `v*` tag: it tests, builds
   release binaries for Linux x86_64 and macOS arm64, and publishes them as
   `.tar.gz` archives with SHA-256 checksums on a GitHub release.

@@ -116,4 +116,14 @@ mod tests {
         let b = fork(&mut Mulberry32::new(5)).next_f64();
         assert_eq!(a, b);
     }
+
+    #[test]
+    fn entropy_seeds_differ_between_generators() {
+        // Two draws of 32 random bits colliding three times running would
+        // take astronomical luck.
+        let differs = (0..3).any(|_| {
+            Mulberry32::from_entropy().next_f64() != Mulberry32::from_entropy().next_f64()
+        });
+        assert!(differs);
+    }
 }
